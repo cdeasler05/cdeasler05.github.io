@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Energy Drink Tier List</title>
+  <style>
+    body { font-family: Arial, sans-serif; background:#111; color:#eee; margin:0; padding:20px; }
+    h1 { margin-top:0; }
+    #top { display:flex; gap:20px; flex-wrap:wrap; }
+    textarea { width:400px; height:260px; background:#222; color:#eee; border:1px solid #444; padding:8px; }
+    button { padding:6px 10px; margin-top:8px; cursor:pointer; background:#333; color:#eee; border:1px solid #555; }
+    button:hover { background:#444; }
+    #pool, .tier { border:1px solid #444; padding:8px; background:#181818; min-height:120px; }
+    #pool { flex:1; max-width:400px; }
+    #pool strong { display:block; margin-bottom:6px; }
+    .container { display:flex; gap:10px; margin-top:20px; flex-wrap:wrap; }
+    .tier-column { flex:1; min-width:140px; display:flex; flex-direction:column; }
+    .tier-label { font-weight:bold; padding:4px; text-align:center; }
+    .tier-S { background:#ff4b4b; }
+    .tier-A { background:#ff9f43; }
+    .tier-B { background:#feca57; }
+    .tier-C { background:#1dd1a1; }
+    .tier-D { background:#54a0ff; }
+    .tier-F { background:#8395a7; }
+    .item { padding:3px 5px; margin:2px 0; background:#333; cursor:pointer; border-radius:3px; font-size:13px; }
+    .item:hover { background:#555; }
+    small { color:#aaa; }
+  </style>
+</head>
+<body>
+  <h1>Energy Drink Tier List</h1>
+  <small>Click a drink to move it: Unranked → S → A → B → C → D → F → back to Unranked. Autosaves in this browser.</small>
+
+  <div id="top">
+    <div>
+      <div>Drink list (one per line):</div>
+      <textarea id="input"></textarea><br />
+      <button onclick="loadDrinks()">Load Drinks</button>
+      <button onclick="resetAll()">Reset All</button>
+      <button onclick="exportRanks()">Export to Console</button>
+    </div>
+    <div id="pool">
+      <strong>Unranked Drinks</strong>
+      <div id="pool-items"></div>
+    </div>
+  </div>
+
+  <div class="container">
+    <div class="tier-column">
+      <div class="tier-label tier-S">S</div>
+      <div class="tier" id="tier-S"></div>
+    </div>
+    <div class="tier-column">
+      <div class="tier-label tier-A">A</div>
+      <div class="tier" id="tier-A"></div>
+    </div>
+    <div class="tier-column">
+      <div class="tier-label tier-B">B</div>
+      <div class="tier" id="tier-B"></div>
+    </div>
+    <div class="tier-column">
+      <div class="tier-label tier-C">C</div>
+      <div class="tier" id="tier-C"></div>
+    </div>
+    <div class="tier-column">
+      <div class="tier-label tier-D">D</div>
+      <div class="tier" id="tier-D"></div>
+    </div>
+    <div class="tier-column">
+      <div class="tier-label tier-F">F</div>
+      <div class="tier" id="tier-F"></div>
+    </div>
+  </div>
+
+  <script>
+    const tiers = ["S","A","B","C","D","F"];
+    const STORAGE_KEY = "energyTierRanks_v1";
+
+    function createItem(name) {
+      const div = document.createElement("div");
+      div.className = "item";
+      div.textContent = name;
+      div.onclick = () => moveItem(div);
+      return div;
+    }
+
+    function clearAllContainers() {
+      document.getElementById("pool-items").innerHTML = "";
+      tiers.forEach(t => document.getElementById("tier-"+t).innerHTML = "");
+    }
+
+    function loadDrinks(fromStorage = true) {
+      clearAllContainers();
+      const lines = document.getElementById("input").value
+        .split("\n")
+        .map(l => l.trim())
+        .filter(l => l.length > 0);
+
+      let saved = null;
+      if (fromStorage) {
+        try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null"); } catch(e) { saved = null; }
+      }
+
+      if (saved && saved.all && Array.isArray(saved.all)) {
+        const mapTier = {};
+        tiers.forEach(t => mapTier[t] = new Set(saved[t] || []));
+        const poolSet = new Set(saved.pool || []);
+        lines.forEach(name => {
+          const el = createItem(name);
+          if (mapTier.S.has(name)) document.getElementById("tier-S").appendChild(el);
+          else if (mapTier.A.has(name)) document.getElementById("tier-A").appendChild(el);
+          else if (mapTier.B.has(name)) document.getElementById("tier-B").appendChild(el);
+          else if (mapTier.C.has(name)) document.getElementById("tier-C").appendChild(el);
+          else if (mapTier.D.has(name)) document.getElementById("tier-D").appendChild(el);
+          else if (mapTier.F.has(name)) document.getElementById("tier-F").appendChild(el);
+          else document.getElementById("pool-items").appendChild(el);
+        });
+      } else {
+        lines.forEach(name => document.getElementById("pool-items").appendChild(createItem(name)));
+      }
+      saveRanks();
+    }
+
+    function moveItem(el) {
+      const parentId = el.parentElement.id;
+      if (parentId === "pool-items") {
+        document.getElementById("tier-S").appendChild(el);
+      } else {
+        const tierId = parentId.replace("tier-","");
+        const idx = tiers.indexOf(tierId);
+        if (idx === -1 || idx === tiers.length - 1) {
+          document.getElementById("pool-items").appendChild(el);
+        } else {
+          document.getElementById("tier-" + tiers[idx+1]).appendChild(el);
+        }
+      }
+      saveRanks();
+    }
+
+    function getRanks() {
+      const result = { all: [], pool: [] };
+      tiers.forEach(t => {
+        const children = Array.from(document.getElementById("tier-"+t).children);
+        result[t] = children.map(c => c.textContent);
+        result.all.push(...result[t]);
+      });
+      const pool = Array.from(document.getElementById("pool-items").children)
+        .map(c => c.textContent);
+      result.pool = pool;
+      result.all.push(...pool);
+      return result;
+    }
+
+    function saveRanks() {
+      const ranks = getRanks();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(ranks));
+    }
+
+    function exportRanks() {
+      const ranks = getRanks();
+      console.log("Ranks:", ranks);
+      alert("Ranks exported to console (F12 → Console).");
+    }
+
+    function resetAll() {
+      localStorage.removeItem(STORAGE_KEY);
+      loadDrinks(false);
+    }
+
+    document.getElementById("input").value = `Monster – Ultra Watermelon
+Monster – Ultra Gold
+Monster – Ultra Fiesta Mango
+Monster – Ultra Rosa
+Monster – Ultra Paradise
+Monster – Ultra Strawberry Dreams
+Monster – Ultra Peachy Keen
+Monster – Ultra Violet
+Monster – Ultra Sunrise
+Monster – Ultra Red
+Monster – Ultra Blue
+Monster – Mango Loco
+Monster – Pacific Punch
+Monster – Pipeline Punch
+Monster – Aussie Lemonade
+Monster – Khaos
+Monster – Reserve Watermelon
+Monster – Reserve Orange Dreamsicle
+Monster – Reserve Kiwi Strawberry
+Monster – Reserve Peaches & Cream
+Monster – Reserve Orange Dreamsicle Zero Sugar
+Monster – Rehab Tea + Lemonade
+Monster – Rehab Tea + Orangeade
+Monster – Rehab Strawberry Lemonade
+Monster – Rehab Peach Tea
+Monster – Rehab Watermelon
+Monster – Rehab Wild Berry Tea
+Monster – Java Mean Bean
+Monster – Java Loca Moca
+Monster – Java Salted Caramel
+Monster – Java Irish Blend
+Monster – Java Swiss Chocolate
+Monster – Java Café Latte
+Monster – Java Cold Brew Latte
+Monster – Java Cold Brew Sweet Black
+Monster – Nitro Super Dry
+Monster – Super Fuel Blue Ice
+Monster – Super Fuel Red Dawg
+Monster – Super Fuel Orange Fire
+Monster – Super Fuel Purple Passion
+Monster – Original Green
+Monster – Lo‑Carb
+Monster – Zero Sugar
+Monster – Mule Ginger Brew
+Monster – Lewis Hamilton Zero Sugar
+Monster – Bad Apple
+Red Bull – Original
+Red Bull – Sugarfree
+Red Bull – Zero
+Red Bull – Blue Edition (Blueberry)
+Red Bull – Red Edition (Watermelon)
+Red Bull – Yellow Edition (Tropical)
+Red Bull – Green Edition (Dragon Fruit)
+Red Bull – Peach Edition (Peach-Nectarine)
+Red Bull – Purple Edition (Acai)
+Red Bull – Orange Edition (Orange)
+Red Bull – Winter Edition (Fig Apple)
+Red Bull – Summer Edition (Juneberry)
+Red Bull – Summer Edition (Strawberry Apricot)
+Red Bull – Coconut Berry
+Red Bull – Amber Edition (Strawberry)
+Red Bull – Green Edition (2026 U.S. Release)
+Ghost – Citrus
+Ghost – Orange Cream
+Ghost – Tropical Mango
+Ghost – Sour Patch Kids Redberry
+Ghost – Sour Patch Kids Blue Raspberry
+Ghost – Warheads Sour Watermelon
+Ghost – Swedish Fish
+Ghost – Bubblicious Strawberry Splash
+Ghost – Cherry Limeade
+Ghost – Blue Raspberry
+Ghost – Welch’s Grape
+Ghost – Orange Cream V2
+Ghost – Pink Lemonade
+Ghost – Blue Raspberry V2
+Reign – Orange Dreamsicle
+Reign – Razzle Berry
+Reign – Melon Mania
+Reign – Sour Apple
+Reign – Lemon HDZ
+Reign – White Gummy Bear
+Reign – Red Dragon
+Reign – Mang-O-Matic
+Reign – Tropical Storm
+Reign – Peach Fizz
+Reign – Reign Storm Valencia Orange
+Reign – Reign Storm Kiwi Blend
+Reign – Reign Storm Peach Nectarine
+Reign – Reign Storm Harvest Grape
+C4 Energy – Frozen Bombsicle
+C4 Energy – Midnight Cherry
+C4 Energy – Twisted Limeade
+C4 Energy – Strawberry Watermelon Ice
+C4 Energy – Orange Slice
+C4 Energy – Starburst Cherry
+C4 Energy – Starburst Strawberry
+C4 Energy – Starburst Lemon
+C4 Energy – Skittles Original
+C4 Energy – Arctic Snow Cone
+C4 Energy – Freedom Ice
+C4 Energy – Fruit Punch
+C4 Energy – Cotton Candy
+C4 Ultimate – Arctic Snow Cone
+C4 Ultimate – Tropical Blast
+C4 Ultimate – Blood Orange
+C4 Ultimate – Strawberry Watermelon
+C4 Ultimate – Blue Raspberry
+Gorilla Mind – Black Cherry Vanilla
+Gorilla Mind – Orange Rush
+Gorilla Mind – Arctic White
+Gorilla Mind – Tiger’s Blood
+Gorilla Mind – Blue Raspberry
+Gorilla Mind – Red Gummy Fish
+Gorilla Mind – Strawberry Candy
+Gorilla Mind – Cherry Blackout
+Bang – Rainbow Unicorn
+Bang – Star Blast
+Bang – Sour Heads
+Bang – Cotton Candy
+Bang – Blue Razz
+Bang – Purple Haze
+Bang – Black Cherry Vanilla
+Bang – Peach Mango
+Bang – Lemon Drop
+Bang – Cherry Blade Lemonade
+Bang – Miami Cola
+Bang – Birthday Cake Bash
+Bang – Frosé Rosé
+Bang – Purple Guava Pear
+Bang – Candy Apple Crisp
+Bang – Wyldin’ Watermelon
+Bang – Key Lime Pie
+Bang – Root Beer Blaze
+Bang – Swirly Pop
+Bang – Delish Strawberry Kiss
+Bang – Radical Skadattle
+Celsius – Sparkling Orange
+Celsius – Sparkling Wild Berry
+Celsius – Sparkling Kiwi Guava
+Celsius – Sparkling Grape Rush
+Celsius – Sparkling Peach Vibe
+Celsius – Sparkling Arctic Vibe
+Celsius – Sparkling Tropical Vibe
+Celsius – Sparkling Strawberry Lemonade
+Celsius – Sparkling Watermelon
+Celsius – Raspberry Acai Green Tea
+Celsius – Peach Mango Green Tea
+Celsius – Strawberry Passionfruit
+Celsius – Green Apple Cherry
+Celsius – Lemon Lime
+Bucked Up – Blood Raz
+Bucked Up – Blue Raz
+Bucked Up – Grape Gainz
+Bucked Up – Killa OJ
+Bucked Up – Rocket Pop
+Bucked Up – Strawberry Kiwi
+Bucked Up – Mango Tango
+Bucked Up – Pink Lemonade
+Bucked Up – Miami
+Bucked Up – Gym N’ Juice
+ZOA – Original
+ZOA – Wild Orange
+ZOA – Pineapple Coconut
+ZOA – Super Berry
+ZOA – Tropical Punch
+ZOA – White Peach
+ZOA – Frosted Grape
+ZOA – Strawberry Watermelon
+ZOA – Cherry Limeade
+MTN Dew Energy – Pomegranate Blue Burst
+MTN Dew Energy – Orange Breeze
+MTN Dew Energy – Strawberry Melon Spark
+MTN Dew Energy – Cherry Lime Lift
+MTN Dew Energy – Pineapple Sunrise
+MTN Dew Energy – Peach Mango Dawn
+MTN Dew Energy – Blueberry Lemonade
+Black Rifle – Espresso 300 Mocha
+Black Rifle – Espresso 300 Caramel Vanilla
+Black Rifle – Espresso 300 Rich Mocha
+Black Rifle – Espresso 300 Vanilla Bomb
+Black Rifle – Espresso 300 Salted Caramel
+Update Energy – Original
+Update Energy – Berry
+Update Energy – Lime
+Update Energy – Mango
+Update Energy – Peach`;
+
+    window.onload = () => loadDrinks(true);
+  </script>
+</body>
+</html>
